@@ -1,0 +1,6 @@
+data/ml-25m/
+data/ml-25m.zip
+data/ml-25m.db
+tests/ml-25m.zip
+tests/results.json
+__pycache__/
