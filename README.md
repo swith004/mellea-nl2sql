@@ -1,7 +1,7 @@
 # mellea-nl2sql
 FIU Student Mellea Project: Ask-Your-Database
 
-Ask a real database questions in plain English and get real answers back — built with Mellea so the generated SQL is validated and automatically repaired if it's wrong.
+Ask questions about a database in plain English and get answers back. Mellea generates SQL, checks that the query runs against the database, and retries invalid queries.
 
 ## Setup
 This project requires Python 3.11+ and uv for managing dependencies.
@@ -113,3 +113,13 @@ ACM Transactions on Interactive Intelligent Systems, 5(4).
 https://doi.org/10.1145/2827872
 
 See the original dataset README for usage and redistribution conditions.
+
+## Run the query-generation example
+
+Run the example from the repository root:
+
+```bash
+python query_example.py
+```
+
+The script asks for the MovieLens movie with the highest average rating. Mellea requires the generated query to parse and execute against the database; invalid queries are rejected and retried. The script then validates the query before executing it and prints the SQL, validation status, and result.
