@@ -4,24 +4,115 @@ FIU Student Mellea Project: Ask-Your-Database
 Ask questions about a database in plain English and get answers back. Mellea generates SQL, checks that the query runs against the database, and retries invalid queries.
 
 ## Setup
+This project requires Python 3.11+ and uv for managing dependencies.
 
-Python 3.11+
+Clone the repository:
 
-Install the project dependencies:
+git clone https://github.com/swith004/mellea-nl2sql.git
+cd mellea-nl2sql
+
+Create a virtual environment:
+```bash
+uv python install 3.11
+uv venv --python 3.11
+```
+Activate the environment:
+
+Mac/Linux:
+```bash
+source .venv/bin/activate
+```
+Windows:
+```bash
+.venv\Scripts\Activate.ps1
+```
+Install the dependencies:
+```bash
+uv pip install -r requirements.txt
+```
+To check that Mellea installed correctly:
+```bash
+python -c "import mellea; print('Mellea installed successfully')"
+```
+Ollama and an IBM Granite model are used for the LLM backend.
+
+## How to contribute
+Fork this repo, pick an open issue, and open a pull request. The interface (CLI, notebook, or web app) is your team's choice
+
+## Database
+
+This project uses the MovieLens Latest Small dataset,
+published by GroupLens Research at the University of Minnesota.
+
+Dataset:
+https://grouplens.org/datasets/movielens/latest/
+
+Download:
+https://files.grouplens.org/datasets/movielens/ml-latest-small.zip
+
+### Database setup
+
+Download and extract the dataset:
 
 ```bash
-python -m pip install -r requirements.txt
+mkdir -p data
+curl -L --fail -o data/ml-latest-small.zip https://files.grouplens.org/datasets/movielens/ml-latest-small.zip
+unzip -q data/ml-latest-small.zip -d data
 ```
 
-Configure a Mellea-supported model backend, such as Ollama running an IBM Granite model locally or a hosted Granite endpoint.
-
-Build the MovieLens SQLite database from the CSV files in `samples/`:
+Create and populate the SQLite database:
 
 ```bash
-python db_setup.py
+python load_movielens.py
 ```
 
-This creates `movielens.db` in the repository root.
+The database is generated at `data/movielens.db`.
+
+Running the script lists the loaded tables and their row counts.
+
+### Database schema
+
+**movies**
+- movieId: INTEGER, primary key
+- title: TEXT
+- genres: TEXT (pipe-separated genres)
+
+**ratings**
+- userId: INTEGER
+- movieId: INTEGER, foreign key to movies
+- rating: REAL (0.5 to 5.0)
+- timestamp: INTEGER (Unix timestamp)
+- Primary key: (userId, movieId)
+
+**tags**
+- userId: INTEGER
+- movieId: INTEGER, foreign key to movies
+- tag: TEXT
+- timestamp: INTEGER (Unix timestamp)
+
+**links**
+- movieId: INTEGER, primary key and foreign key to movies
+- imdbId: TEXT
+- tmdbId: INTEGER
+
+### Relationships
+
+`ratings.movieId`, `tags.movieId`, and `links.movieId`
+reference `movies.movieId`.
+
+MovieLens provides anonymized user IDs but no separate users table.
+
+### Data attribution
+
+Dataset: MovieLens Latest Small, GroupLens Research,
+University of Minnesota.
+
+Harper, F. M., & Konstan, J. A. (2015).
+The MovieLens Datasets: History and Context.
+ACM Transactions on Interactive Intelligent Systems, 5(4).
+https://doi.org/10.1145/2827872
+
+See the original dataset README for usage and redistribution conditions.
 
 ## Run and test the query-generation example
 
@@ -32,7 +123,3 @@ python query_gen_test.py
 ```
 
 The script asks for the MovieLens movie with the highest average rating. Mellea requires the generated query to parse and execute against the database; invalid queries are rejected and retried. The script then validates the query before executing it and prints the SQL, validation status, and result.
-
-## How to contribute
-
-Fork this repo, pick an open issue, and open a pull request. The interface (CLI, notebook, or web app) is your team's choice.
