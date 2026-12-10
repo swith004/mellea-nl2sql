@@ -4,7 +4,7 @@ import sqlite3
 
 from mellea import generative
 
-DEFAULT_DATABASE_PATH = Path(__file__).resolve().with_name("movielens.db")
+DEFAULT_DATABASE_PATH = Path(__file__).resolve().parent / "data" / "movielens.db"
 
 @generative
 def generate_sql_query(topic: str, schema: str) -> str:

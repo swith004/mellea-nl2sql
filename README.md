@@ -114,12 +114,12 @@ https://doi.org/10.1145/2827872
 
 See the original dataset README for usage and redistribution conditions.
 
-## Run and test the query-generation example
+## Run the query-generation example
 
 Run the example from the repository root:
 
 ```bash
-python query_gen_test.py
+python query_example.py
 ```
 
 The script asks for the MovieLens movie with the highest average rating. Mellea requires the generated query to parse and execute against the database; invalid queries are rejected and retried. The script then validates the query before executing it and prints the SQL, validation status, and result.

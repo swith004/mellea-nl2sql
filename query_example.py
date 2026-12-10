@@ -17,7 +17,7 @@ def main():
         schema = query_generation.get_database_schema(con)
         if not schema:
             raise RuntimeError(
-                "No tables found in movielens.db; run db_setup.py first."
+                "No tables found in movielens.db; run load_movielens.py first."
             )
 
         print("=== MovieLens NL-to-SQL Example ===")
