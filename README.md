@@ -128,32 +128,32 @@ The script asks for the MovieLens movie with the highest average rating. Mellea 
 
 The "before Mellea" version: the model writes SQL once, with no checking and no retries.
 
+It calls Group 4's `generate_sql_query` from `query_generation.py`, with the same schema and the same prompt wording as the Mellea version, but with no requirements and no repair strategy. So the only difference between the baseline and the Mellea version is Mellea's validate-and-repair.
+
 | File | What it does |
 |---|---|
-| `baseline.py` | `generate_sql(question)` asks Granite for SQL once (`strategy=None`, so no validation). It reads the table definitions from `data/movielens.db`, the same way Group 4's Mellea version does, so both are told about the same tables. |
-| `scripts/setup_db.py` | Downloads MovieLens "small" and builds `data/movielens.db` (same tables as Group 4's) |
-| `run_baseline.py` | Runs every question in `tests/questions.json` and saves results to `results/baseline_sql.json` |
-| `tests/questions.json` | Group 2's 32 questions, copied from their PR #18, with `gold_sql` + `expected_rows` filled in by `tests/gold_sql.py` |
+| `baseline.py` | `generate_sql(question)` asks Granite for SQL once, with no validation and no retries |
+| `run_baseline.py` | Runs every question in `tests/questions.json` and saves the SQL, and whether it ran, to `results/baseline_sql.json` |
+| `tests/questions.json` | Group 2's 32 questions (#9), with `gold_sql` + `expected_rows` filled in by `tests/gold_sql.py` |
 
 ### Run it
 
-You need Python 3.11+ and [Ollama](https://ollama.com) running.
+Follow **Setup** and **Database setup** above (`python load_movielens.py` builds `data/movielens.db`), make sure Ollama is running, then:
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
 ollama pull granite4.1:3b
-
-python scripts/setup_db.py   # once: builds data/movielens.db
 python run_baseline.py       # about 2-3 minutes
 ```
 
-### Latest result (Nov 28, 2026, granite4.1:3b)
+### Latest result
+
+Dec 11, 2026, `granite4.1:3b`, after switching to Group 4's prompt:
 
 - SQL produced for **32/32** questions
-- **29** ran, **3** crashed (q023, q031, q032)
-- "Ran" doesn't mean "correct." For example, q030 asks for a user's age (the database has no ages); the SQL ran but made up an answer. Accuracy is measured in #16.
+- **29** ran, **3** crashed (q029, q030, q031)
+- Some queries that ran are still wrong. For example, q032 asks for box-office revenue, which the database doesn't have; the model summed ratings instead.
+
+"Ran" doesn't mean "correct": a query can run and still return the wrong answer. Accuracy is measured in #16.
 
 ## Group 3: Baseline score (issue #16)
 
@@ -172,15 +172,18 @@ python score_baseline.py
 
 **How answers are graded:** the model's result must contain the same rows as the answer key's (row order doesn't matter, extra columns are fine, numbers compared to 2 decimals). For ties (q017, q023) any of the tied answers counts. The 3 trick questions (q030-q032) only count as right if the model doesn't write a query, since the database can't answer them.
 
-### Result (Nov 28, 2026, granite4.1:3b)
+### Result (Dec 11, 2026, granite4.1:3b)
+
+Database built with `load_movielens.py`; baseline uses Group 4's prompt, one try, no checks.
 
 | Metric | Baseline |
 |---|---|
-| **Accuracy** | **23/32 (71.9%)** |
+| **Accuracy** | **16/32 (50.0%)** |
 | **Failure rate** (query crashed) | **3/32 (9.4%)** |
 
-- Wrong: q017, q021, q022, q024, q025, q030. Crashed: q023, q031, q032.
-- The baseline wrote a query for all 3 trick questions (made-up `director` / `box_office` columns, a made-up age) instead of saying it can't answer.
+- Wrong: q007, q014, q015, q017, q020, q021, q022, q023, q024, q025, q027, q028, q032. Crashed: q029, q030, q031.
+- The baseline wrote a query for all 3 trick questions (a made-up `users` table, a made-up `director` column, summed ratings as "revenue") instead of saying it can't answer.
+- On Nov 28, with our own shorter prompt, the same model scored 23/32. Switching to Group 4's prompt (so the baseline and Mellea see the same prompt) lowered it to 16/32.
 - Heads-up: the questions were written for the big MovieLens, but this is the small one. q015, q020 and q029 have no matching data here, so their right answer is "no rows", and a query that finds nothing gets credit.
 
 ## Group 3: Benchmark (issue #14)

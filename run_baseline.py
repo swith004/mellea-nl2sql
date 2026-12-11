@@ -1,7 +1,7 @@
 """Issue #15: run the baseline generator on every test-set question.
 
 Run from the repo root (Ollama must be running):
-    python scripts/setup_db.py   # once, builds data/movielens.db
+    python load_movielens.py     # once, builds data/movielens.db
     python run_baseline.py
 
 For each question in tests/questions.json it prints the SQL the model wrote
@@ -17,10 +17,10 @@ import time
 from pathlib import Path
 
 from baseline import generate_sql
+from query_generation import DEFAULT_DATABASE_PATH as DB_PATH
 
 ROOT = Path(__file__).resolve().parent
 QUESTIONS = ROOT / "tests" / "questions.json"
-DB_PATH = ROOT / "data" / "movielens.db"
 OUT = ROOT / "results" / "baseline_sql.json"
 
 
@@ -38,13 +38,14 @@ def try_run(sql: str) -> str | None:
 
 def main() -> None:
     if not DB_PATH.exists():
-        raise SystemExit("data/movielens.db not found. Run: python scripts/setup_db.py")
+        raise SystemExit("data/movielens.db not found. Run: python load_movielens.py")
     questions = json.loads(QUESTIONS.read_text())
     results = []
     for q in questions:
         start = time.time()
         sql = generate_sql(q["question"])
-        error = try_run(sql)
+        # None means the generator refused; there is no SQL to run.
+        error = "refused" if sql is None else try_run(sql)
         results.append({
             "id": q["id"],
             "question": q["question"],
