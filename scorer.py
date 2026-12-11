@@ -53,7 +53,7 @@ def is_correct(qid, rows, sql=""):
     gold_sql = GOLD[qid]
     if gold_sql is None:  # unanswerable: right answer is "no query"
         # A query hidden inside a sentence ("The SQL query is: SELECT ...") still counts as an attempt.
-        return re.search(r"\b(SELECT|WITH)\b", sql) is None
+        return re.search(r"\b(SELECT|WITH)\b", sql, re.IGNORECASE) is None
     if rows is None:
         return False
     gold, _ = run_sql(gold_sql)
