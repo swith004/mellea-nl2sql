@@ -123,3 +123,33 @@ python query_example.py
 ```
 
 The script asks for the MovieLens movie with the highest average rating. Mellea requires the generated query to parse and execute against the database; invalid queries are rejected and retried. The script then validates the query before executing it and prints the SQL, validation status, and result.
+
+## Group 3: Baseline (issue #15)
+
+The "before Mellea" version: the model writes SQL once, with no checking and no retries.
+
+It calls Group 4's `generate_sql_query` from `query_generation.py`, with the same schema and the same prompt wording as the Mellea version, but with no requirements and no repair strategy. So the only difference between the baseline and the Mellea version is Mellea's validate-and-repair.
+
+| File | What it does |
+|---|---|
+| `baseline.py` | `generate_sql(question)` asks Granite for SQL once, with no validation and no retries |
+| `run_baseline.py` | Runs every question in `tests/questions.json` and saves the SQL, and whether it ran, to `results/baseline_sql.json` |
+
+### Run it
+
+Follow **Setup** and **Database setup** above (`python load_movielens.py` builds `data/movielens.db`), make sure Ollama is running, then:
+
+```bash
+ollama pull granite4.1:3b
+python run_baseline.py       # about 2-3 minutes
+```
+
+### Latest result
+
+Dec 11, 2026, `granite4.1:3b`, after switching to Group 4's prompt:
+
+- SQL produced for **32/32** questions
+- **29** ran, **3** crashed (q029, q030, q031)
+- Some queries that ran are still wrong. For example, q032 asks for box-office revenue, which the database doesn't have; the model summed ratings instead.
+
+"Ran" doesn't mean "correct": a query can run and still return the wrong answer. Accuracy is measured in #16.
