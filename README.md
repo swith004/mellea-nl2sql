@@ -185,3 +185,47 @@ Database built with `load_movielens.py`; baseline uses Group 4's prompt, one try
 - The baseline wrote a query for all 3 trick questions (a made-up `users` table, a made-up `director` column, summed ratings as "revenue") instead of saying it can't answer.
 - On Nov 28, with our own shorter prompt, the same model scored 23/32. Switching to Group 4's prompt (so the baseline and Mellea see the same prompt) lowered it to 16/32.
 - Heads-up: the questions were written for the big MovieLens, but this is the small one. q015, q020 and q029 have no matching data here, so their right answer is "no rows", and a query that finds nothing gets credit.
+
+## Group 3: Benchmark (issue #14)
+
+Baseline vs. Mellea, 2 Granite sizes, same 32 questions, same database.
+
+- **baseline**: Group 4's prompt (`generate_sql_query`, #12), one try, no checks
+- **mellea**: the same prompt, but the SQL has to run. If it crashes, the SQLite error goes back to the model, up to 3 tries (`RepairTemplateStrategy`)
+
+Both systems see the exact same prompt: the "SQL must run" rule is written into it either way, but only checked on the Mellea side. So the only difference is Mellea's checking and retrying.
+
+```bash
+python load_movielens.py                              # once (see Database setup)
+python benchmark.py --models granite4.1:3b granite4:1b
+python benchmark.py --limit 3   # quick test
+python benchmark.py --regrade   # re-grade saved results, no models
+```
+
+Writes `results/benchmark.json` + `results/benchmark.md`.
+
+### Results (Dec 11, 2026, temp 0, database from `load_movielens.py`)
+
+| Model | System | Ran | Crashed | Accuracy | Avg tries | Avg sec |
+|---|---|---|---|---|---|---|
+| granite4.1:3b | baseline | 28/32 | 4 | 19/32 (59%) | 1.0 | 1.0 |
+| granite4.1:3b | mellea | **29/32** | **3** | 19/32 (59%) | 1.22 | 1.0 |
+| granite4:1b | baseline | 29/32 | 3 | 21/32 (66%) | 1.0 | 1.6 |
+| granite4:1b | mellea | 29/32 | 3 | 21/32 (66%) | 1.19 | 1.4 |
+
+Graded with `scorer.py` + the #16 answer key. Reproducible: rebuilding the database with `load_movielens.py` and running `--regrade` gives this exact table.
+
+### What Mellea did (and didn't do)
+
+- **Crashes:** 3b went from 4 crashes to 3. On q032 the repair loop turned a crashing query into one that runs, but it's still wrong (the database has no revenue data). 1b had no change.
+- **Accuracy:** no change on either model. Mellea's check only asks "does the SQL run?", and most of the baseline's wrong answers already ran (9 of 13 on 3b). Mellea can't catch SQL that runs but answers the wrong question.
+- **Where the retries went:** almost all extra tries were spent on questions the database can't answer (q029-q032) or on a query the model couldn't fix (1b q016). Retrying can't fix a missing table.
+- **No harm:** Mellea never turned a right answer into a wrong one.
+- **Next step:** checks that look at meaning, not just "does it run", e.g. "use only columns in the schema" or a refusal option for unanswerable questions (open question in #22).
+
+### Notes
+
+- granite4.1:8b ran out of memory on a student laptop, so the second size is Granite 4.0 1b.
+- The 3b baseline here (19/32) differs from #16 (16/32) because the benchmark runs at temperature 0 and its prompt includes the "SQL must run" rule line; #16 grades `run_baseline.py`'s output.
+- q015, q020, q029 have no data in MovieLens small, so an empty result counts as right. Same for every system, so it doesn't change baseline vs. Mellea.
+- q012, q023, q028 depend on tie order; the table above was checked on a fresh `load_movielens.py` build.
