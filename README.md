@@ -1,44 +1,151 @@
 # mellea-nl2sql
 FIU Student Mellea Project: Ask-Your-Database
 
-Ask a real database questions in plain English and get real answers back — built with Mellea so the generated SQL is validated and automatically repaired if it's wrong.
+Ask questions about a database in plain English and get answers back. Mellea generates SQL, checks that the query runs against the database, and retries invalid queries.
 
 ## Setup
-Python 3.11+
-pip install mellea
-A backend: Ollama running an IBM Granite model locally, or a hosted Granite endpoint
-Pick a database
+This project requires Python 3.11+ and uv for managing dependencies.
+
+Clone the repository:
+
+git clone https://github.com/swith004/mellea-nl2sql.git
+cd mellea-nl2sql
+
+Create a virtual environment:
+```bash
+uv python install 3.11
+uv venv --python 3.11
+```
+Activate the environment:
+
+Mac/Linux:
+```bash
+source .venv/bin/activate
+```
+Windows:
+```bash
+.venv\Scripts\Activate.ps1
+```
+Install the dependencies:
+```bash
+uv pip install -r requirements.txt
+```
+To check that Mellea installed correctly:
+```bash
+python -c "import mellea; print('Mellea installed successfully')"
+```
+Ollama and an IBM Granite model are used for the LLM backend.
 
 ## How to contribute
 Fork this repo, pick an open issue, and open a pull request. The interface (CLI, notebook, or web app) is your team's choice
+
+## Database
+
+This project uses the MovieLens Latest Small dataset,
+published by GroupLens Research at the University of Minnesota.
+
+Dataset:
+https://grouplens.org/datasets/movielens/latest/
+
+Download:
+https://files.grouplens.org/datasets/movielens/ml-latest-small.zip
+
+### Database setup
+
+Download and extract the dataset:
+
+```bash
+mkdir -p data
+curl -L --fail -o data/ml-latest-small.zip https://files.grouplens.org/datasets/movielens/ml-latest-small.zip
+unzip -q data/ml-latest-small.zip -d data
+```
+
+Create and populate the SQLite database:
+
+```bash
+python load_movielens.py
+```
+
+The database is generated at `data/movielens.db`.
+
+Running the script lists the loaded tables and their row counts.
+
+### Database schema
+
+**movies**
+- movieId: INTEGER, primary key
+- title: TEXT
+- genres: TEXT (pipe-separated genres)
+
+**ratings**
+- userId: INTEGER
+- movieId: INTEGER, foreign key to movies
+- rating: REAL (0.5 to 5.0)
+- timestamp: INTEGER (Unix timestamp)
+- Primary key: (userId, movieId)
+
+**tags**
+- userId: INTEGER
+- movieId: INTEGER, foreign key to movies
+- tag: TEXT
+- timestamp: INTEGER (Unix timestamp)
+
+**links**
+- movieId: INTEGER, primary key and foreign key to movies
+- imdbId: TEXT
+- tmdbId: INTEGER
+
+### Relationships
+
+`ratings.movieId`, `tags.movieId`, and `links.movieId`
+reference `movies.movieId`.
+
+MovieLens provides anonymized user IDs but no separate users table.
+
+### Data attribution
+
+Dataset: MovieLens Latest Small, GroupLens Research,
+University of Minnesota.
+
+Harper, F. M., & Konstan, J. A. (2015).
+The MovieLens Datasets: History and Context.
+ACM Transactions on Interactive Intelligent Systems, 5(4).
+https://doi.org/10.1145/2827872
+
+See the original dataset README for usage and redistribution conditions.
+
+## Run the query-generation example
+
+Run the example from the repository root:
+
+```bash
+python query_example.py
+```
+
+The script asks for the MovieLens movie with the highest average rating. Mellea requires the generated query to parse and execute against the database; invalid queries are rejected and retried. The script then validates the query before executing it and prints the SQL, validation status, and result.
 
 ## Group 3: Baseline (issue #15)
 
 The "before Mellea" version: the model writes SQL once, with no checking and no retries.
 
+It calls Group 4's `generate_sql_query` from `query_generation.py`, with the same schema and the same prompt wording as the Mellea version, but with no requirements and no repair strategy. So the only difference between the baseline and the Mellea version is Mellea's validate-and-repair.
+
 | File | What it does |
 |---|---|
-| `baseline.py` | `generate_sql(question)` asks Granite for SQL once (`strategy=None`, so no validation). It reads the table definitions from `data/movielens.db`, the same way Group 4's Mellea version does, so both are told about the same tables. |
-| `scripts/setup_db.py` | Downloads MovieLens "small" and builds `data/movielens.db` (same tables as Group 4's) |
-| `run_baseline.py` | Runs every question in `tests/questions.json` and saves results to `results/baseline_sql.json` |
-| `tests/questions.json` | Group 2's 32 questions, copied from their PR #18 (answers not filled in yet) |
+| `baseline.py` | `generate_sql(question)` asks Granite for SQL once, with no validation and no retries |
+| `run_baseline.py` | Runs every question in `tests/questions.json` and saves the SQL, and whether it ran, to `results/baseline_sql.json` |
 
 ### Run it
 
-You need Python 3.11+ and [Ollama](https://ollama.com) running.
+Follow **Setup** and **Database setup** above (`python load_movielens.py` builds `data/movielens.db`), make sure Ollama is running, then:
 
 ```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
 ollama pull granite4.1:3b
-
-python scripts/setup_db.py   # once: builds data/movielens.db
 python run_baseline.py       # about 2-3 minutes
 ```
 
-### Latest result (Nov 28, 2026, granite4.1:3b)
+### Latest result
 
-- SQL produced for **32/32** questions
-- **29** ran, **3** crashed (q023, q031, q032)
-- "Ran" doesn't mean "correct." For example, q030 asks for a user's age (the database has no ages); the SQL ran but made up an answer. Accuracy is measured in #16.
+RESULT_PLACEHOLDER
+
+"Ran" doesn't mean "correct": a query can run and still return the wrong answer. Accuracy is measured in #16.
