@@ -200,6 +200,8 @@ Writes `results/benchmark.json` + `results/benchmark.md`.
 
 ### Results (temp 0, CPU laptop)
 
+> Results use the DB from `scripts/setup_db.py`. main's `load_movielens.py` skips the `ratingId`/`tagId` columns, so 9 saved queries crash there and `--regrade` won't match. Build the DB with `setup_db.py` first.
+
 | Model | System | Ran | Crashed | Accuracy | Avg tries | Avg sec |
 |---|---|---|---|---|---|---|
 | granite4.1:3b | baseline | 28/32 | 4 | 22/32 (69%) | 1.0 | 18.2 |
