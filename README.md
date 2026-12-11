@@ -1,16 +1,128 @@
 # mellea-nl2sql
 FIU Student Mellea Project: Ask-Your-Database
 
-Ask a real database questions in plain English and get real answers back — built with Mellea so the generated SQL is validated and automatically repaired if it's wrong.
+Ask questions about a database in plain English and get answers back. Mellea generates SQL, checks that the query runs against the database, and retries invalid queries.
 
 ## Setup
-Python 3.11+
-pip install mellea
-A backend: Ollama running an IBM Granite model locally, or a hosted Granite endpoint
-Pick a database
+This project requires Python 3.11+ and uv for managing dependencies.
+
+Clone the repository:
+
+git clone https://github.com/swith004/mellea-nl2sql.git
+cd mellea-nl2sql
+
+Create a virtual environment:
+```bash
+uv python install 3.11
+uv venv --python 3.11
+```
+Activate the environment:
+
+Mac/Linux:
+```bash
+source .venv/bin/activate
+```
+Windows:
+```bash
+.venv\Scripts\Activate.ps1
+```
+Install the dependencies:
+```bash
+uv pip install -r requirements.txt
+```
+To check that Mellea installed correctly:
+```bash
+python -c "import mellea; print('Mellea installed successfully')"
+```
+Ollama and an IBM Granite model are used for the LLM backend.
 
 ## How to contribute
 Fork this repo, pick an open issue, and open a pull request. The interface (CLI, notebook, or web app) is your team's choice
+
+## Database
+
+This project uses the MovieLens Latest Small dataset,
+published by GroupLens Research at the University of Minnesota.
+
+Dataset:
+https://grouplens.org/datasets/movielens/latest/
+
+Download:
+https://files.grouplens.org/datasets/movielens/ml-latest-small.zip
+
+### Database setup
+
+Download and extract the dataset:
+
+```bash
+mkdir -p data
+curl -L --fail -o data/ml-latest-small.zip https://files.grouplens.org/datasets/movielens/ml-latest-small.zip
+unzip -q data/ml-latest-small.zip -d data
+```
+
+Create and populate the SQLite database:
+
+```bash
+python load_movielens.py
+```
+
+The database is generated at `data/movielens.db`.
+
+Running the script lists the loaded tables and their row counts.
+
+### Database schema
+
+**movies**
+- movieId: INTEGER, primary key
+- title: TEXT
+- genres: TEXT (pipe-separated genres)
+
+**ratings**
+- userId: INTEGER
+- movieId: INTEGER, foreign key to movies
+- rating: REAL (0.5 to 5.0)
+- timestamp: INTEGER (Unix timestamp)
+- Primary key: (userId, movieId)
+
+**tags**
+- userId: INTEGER
+- movieId: INTEGER, foreign key to movies
+- tag: TEXT
+- timestamp: INTEGER (Unix timestamp)
+
+**links**
+- movieId: INTEGER, primary key and foreign key to movies
+- imdbId: TEXT
+- tmdbId: INTEGER
+
+### Relationships
+
+`ratings.movieId`, `tags.movieId`, and `links.movieId`
+reference `movies.movieId`.
+
+MovieLens provides anonymized user IDs but no separate users table.
+
+### Data attribution
+
+Dataset: MovieLens Latest Small, GroupLens Research,
+University of Minnesota.
+
+Harper, F. M., & Konstan, J. A. (2015).
+The MovieLens Datasets: History and Context.
+ACM Transactions on Interactive Intelligent Systems, 5(4).
+https://doi.org/10.1145/2827872
+
+See the original dataset README for usage and redistribution conditions.
+
+## Run the query-generation example
+
+Run the example from the repository root:
+
+```bash
+python query_example.py
+```
+
+The script asks for the MovieLens movie with the highest average rating. Mellea requires the generated query to parse and execute against the database; invalid queries are rejected and retried. The script then validates the query before executing it and prints the SQL, validation status, and result.
 
 ## Group 3: Baseline (issue #15)
 
@@ -73,21 +185,20 @@ python score_baseline.py
 
 ## Group 3: Benchmark (issue #14)
 
-Baseline vs. Mellea on 2 Granite sizes, same 32 questions, same DB.
+Baseline vs. Mellea, 2 Granite sizes, same 32 questions, same DB.
 
 - **baseline**: one shot, no checks (`baseline.py`)
-- **mellea**: same prompt, but the SQL has to run. If it crashes, the error goes back to the model and it retries (up to 3 tries)
-
-### Run it
+- **mellea**: SQL has to run. If it crashes, the error goes back to the model, up to 3 tries
 
 ```bash
 python benchmark.py --models granite4.1:3b granite4:1b
 python benchmark.py --limit 3   # quick test
+python benchmark.py --regrade   # re-grade saved results, no models
 ```
 
-Saves `results/benchmark.json` + `results/benchmark.md`.
+Writes `results/benchmark.json` + `results/benchmark.md`.
 
-### Results (Nov 27, 2026, temp 0, CPU laptop)
+### Results (temp 0, CPU laptop)
 
 | Model | System | Ran | Crashed | Accuracy | Avg tries | Avg sec |
 |---|---|---|---|---|---|---|
@@ -96,19 +207,22 @@ Saves `results/benchmark.json` + `results/benchmark.md`.
 | granite4:1b | baseline | 29/32 | 3 | 26/32 (81%) | 1.0 | 26.8 |
 | granite4:1b | mellea | 29/32 | 3 | 26/32 (81%) | 1.19 | 14.2 |
 
-Accuracy is graded with `scorer.py` and the answer key from #16 (`python benchmark.py --regrade` re-grades the saved results without running the models).
+Graded with `scorer.py` + the #16 answer key.
 
-### Why Mellea helped
+### Takeaways
 
-- **Mellea raised accuracy on the 3b model (22 → 24). On the 1b it stayed the same (26 → 26).**
-- **3b: crashes cut in half (4 → 2).** It got the SQLite error back and fixed its own SQL (q023 and q027 went from wrong to right).
-- **1b: same crash count and same score.** Mellea fixed q016 (the first try was wrong), but on q030 it made up a user's age inside a sentence ("The SQL query to find the age of user 42 is: SELECT AVG(rating) AS age ..."), so one gain and one loss.
-- *Grading fix (Nov 30):* the scorer first counted that q030 answer as "refused" because the text didn't start with `SELECT`. It now counts any `SELECT` in the answer as an attempt. Re-graded with `python benchmark.py --regrade` (no models rerun); only that one answer changed (1b mellea 27 → 26).
-- *Why the 3b baseline here (22 right, 4 crashed) differs from the #16 section above (23 right, 3 crashed):* they are two separate runs (Nov 27 and Nov 28). The model can write slightly different SQL each time it runs, so the counts move by about one question. This table compares baseline and Mellea from the same run.
-- **Why 1b beats 3b overall:** the 1b model said "I can't answer that" on the 3 trick questions (q030-q032) in the baseline, which is the right answer. The 3b model made up a `director` column, a `boxOfficeRevenue` column and a user's age. Mellea's check here is only "the SQL must run", so it can't fix made-up answers; a requirement like "only use columns in the schema" would be the next step.
-- **Takeaway:** Mellea's retry loop fixes queries that crash, on both model sizes. It doesn't catch queries that run but answer the wrong thing.
+- **3b:** crashes 4 → 2, accuracy 22 → 24. Fixed q023 and q027 from the error message.
+- **1b:** no change (26 → 26). Fixed q016, but made up a user's age on q030.
+- **1b beats 3b** because it says "can't answer" on the trick questions (q030-q032). The 3b invents columns like `director`.
+- Mellea fixes SQL that crashes, not SQL that runs but answers wrong. Next step: a "schema columns only" requirement.
+- The 3b baseline here differs by ~1 question from #16; separate runs, model output varies a bit.
 
 ### Notes
 
-- granite4.1:8b ran out of memory on a student laptop, so we used Granite 4.0 1b as the small model.
-- The Mellea side is our own validate + repair loop. Swap in Group 4's (#12/#13) when it merges.
+- granite4.1:8b ran out of memory on a laptop, so the small model is Granite 4.0 1b.
+- Mellea side is our own validate + repair loop. Swap in Group 4's (#12/#13) once merged.
+
+### Heads-up on grading
+
+- q015, q020, q029 have no data in MovieLens small, so an empty result counts as right. +3 for every system, doesn't change baseline vs. Mellea.
+- q012, q023, q028 depend on tie order, so a different DB build can grade them differently.

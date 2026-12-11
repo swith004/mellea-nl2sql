@@ -1,6 +1,11 @@
 # Python
 .venv/
 __pycache__/
+*.pyc
+
+# Env / OS
+.env
+.DS_Store
 
 # Database (rebuild with: python scripts/setup_db.py)
 data/
