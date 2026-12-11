@@ -1,6 +1,6 @@
 """#14: baseline vs. Mellea, across Granite model sizes.
 
-baseline: one shot, no checks (same prompt as baseline.py)
+baseline: one shot, no checks (Group 4's prompt, like baseline.py)
 mellea:   same prompt, but the SQL has to run. If it crashes, the SQLite
           error goes back to the model and it retries (up to 3 tries).
 
@@ -25,6 +25,7 @@ from mellea.stdlib.requirements import req, simple_validate
 from mellea.stdlib.sampling import RepairTemplateStrategy
 
 from baseline import SCHEMA, strip_code_fences
+from query_generation import generate_sql_query, unwrap_generated_sql
 from scorer import is_correct
 
 ROOT = Path(__file__).resolve().parent
@@ -33,11 +34,6 @@ QUESTIONS = ROOT / "tests" / "questions.json"
 RESULTS = ROOT / "results"
 MODELS = ["granite4.1:3b", "granite4:1b"]  # 8b ran out of memory on a student laptop
 LOOP_BUDGET = 3
-
-
-def prompt(question):
-    # same as baseline.py so the only variable is Mellea
-    return f"SQLite database schema:\n{SCHEMA}\n\nWrite one SQL query that answers: {question}\nReturn only the SQL."
 
 
 def run_sql(sql, limit=None):
@@ -52,28 +48,41 @@ def run_sql(sql, limit=None):
         con.close()
 
 
+def clean(output):
+    """Mellea's JSON wrapper and Markdown fences off; the SQL itself is unchanged."""
+    return strip_code_fences(unwrap_generated_sql(str(output)))
+
+
+_tries = [0]  # how many answers the "must run" check looked at (Mellea side)
+
+
 def sql_runs(output):
     # the error message doubles as repair feedback for the next try
-    _, err = run_sql(strip_code_fences(output), limit=5)
+    _tries[0] += 1
+    _, err = run_sql(clean(output), limit=5)
     return (True, "ok") if err is None else (False, f"SQL failed with: {err}. Fix the query.")
 
 
 SQL_MUST_RUN = req("The SQL must run on the SQLite database.", validation_fn=simple_validate(sql_runs))
 
 
+def ask(m, question, strategy):
+    # Group 4's prompt (generate_sql_query, #12) for both systems. The rule is
+    # written into the prompt either way, but only checked when there's a
+    # strategy, so baseline and Mellea see the exact same prompt.
+    return generate_sql_query(m=m, topic=question, schema=SCHEMA,
+                              requirements=[SQL_MUST_RUN], strategy=strategy,
+                              model_options={ModelOption.TEMPERATURE: 0})
+
+
 def baseline_generate(m, question):
-    return strip_code_fences(m.instruct(prompt(question), strategy=None).value), 1
+    return clean(ask(m, question, strategy=None)), 1
 
 
 def mellea_generate(m, question):
-    res = m.instruct(
-        prompt(question),
-        requirements=[SQL_MUST_RUN],
-        strategy=RepairTemplateStrategy(loop_budget=LOOP_BUDGET),
-        return_sampling_results=True,
-    )
-    final = res.value if res.success else res.sample_generations[-1].value  # last try if all failed
-    return strip_code_fences(final), len(res.sample_generations)
+    _tries[0] = 0
+    out = ask(m, question, strategy=RepairTemplateStrategy(loop_budget=LOOP_BUDGET))
+    return clean(out), max(_tries[0], 1)
 
 
 SYSTEMS = {"baseline": baseline_generate, "mellea": mellea_generate}
@@ -135,7 +144,7 @@ def main():
         return
 
     if not DB_PATH.exists():
-        raise SystemExit("data/movielens.db not found. Run: python scripts/setup_db.py")
+        raise SystemExit("data/movielens.db not found. Run: python load_movielens.py")
     questions = json.loads(QUESTIONS.read_text())[: args.limit]
 
     records = []
