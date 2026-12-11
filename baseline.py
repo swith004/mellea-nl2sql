@@ -1,51 +1,54 @@
 """Issue #15: Plain-prompt SQL generator (no validation).
 
 The "before" version: ask the model once, return whatever SQL it writes.
-No checks, no retries. Mellea's checking is added later by Group 4.
+No checks, no retries.
+
+It reuses Group 4's merged code in query_generation.py (#12): the same
+database path, the same schema text and the same prompt (generate_sql_query).
+The only difference from the Mellea version is that we pass no requirements
+and no strategy, so Mellea makes one call and checks nothing.
 """
 import re
 import sqlite3
-from pathlib import Path
 
 import mellea
 
-m = mellea.start_session(backend_name="ollama", model_id="granite4.1:3b")
+from query_generation import (
+    DEFAULT_DATABASE_PATH,
+    generate_sql_query,
+    get_database_schema,
+    unwrap_generated_sql,
+)
 
-DB_PATH = Path(__file__).resolve().parent / "data" / "movielens.db"
+MODEL_ID = "granite4.1:3b"
+
+m = mellea.start_session(backend_name="ollama", model_id=MODEL_ID)
 
 
-def get_schema(db_path: Path = DB_PATH) -> str:
-    """Read the CREATE TABLE statements straight from the database file.
-
-    Group 4's Mellea version does the same (get_database_schema in their
-    query_generation.py), so the baseline and the Mellea version are always
-    told about exactly the same tables, whichever database the class uses.
-    """
-    if not db_path.exists():
-        raise SystemExit("data/movielens.db not found. Run: python scripts/setup_db.py")
-    con = sqlite3.connect(f"{db_path.as_uri()}?mode=ro", uri=True)
+def load_schema() -> str:
+    """Read the table definitions from data/movielens.db (read-only)."""
+    if not DEFAULT_DATABASE_PATH.exists():
+        raise SystemExit("data/movielens.db not found. Run: python load_movielens.py")
+    con = sqlite3.connect(f"{DEFAULT_DATABASE_PATH.as_uri()}?mode=ro", uri=True)
     try:
-        rows = con.execute(
-            "SELECT sql FROM sqlite_master "
-            "WHERE type = 'table' AND name NOT LIKE 'sqlite_%' ORDER BY name"
-        ).fetchall()
+        return get_database_schema(con)
     finally:
         con.close()
-    return "\n\n".join(sql for (sql,) in rows if sql)
 
 
-SCHEMA = get_schema()
+SCHEMA = load_schema()
 
 
-def generate_sql(question: str) -> str:
-    prompt = (
-        f"SQLite database schema:\n{SCHEMA}\n\n"
-        f"Write one SQL query that answers: {question}\n"
-        "Return only the SQL."
-    )
-    # strategy=None means no checking and no retries
-    answer = m.instruct(prompt, strategy=None).value
-    return strip_code_fences(answer)
+def generate_sql(question: str) -> str | None:
+    """Return the model's SQL for the question, from a single call.
+
+    The return type allows None (a refusal), which is the shape Group 2's
+    scorer (#11) expects. This baseline never refuses on its own: its prompt
+    is Group 4's, which has no refusal option.
+    """
+    # No requirements and no strategy: one call, nothing checked or retried.
+    answer = generate_sql_query(m=m, topic=question, schema=SCHEMA)
+    return strip_code_fences(unwrap_generated_sql(str(answer)))
 
 
 def strip_code_fences(text: str) -> str:

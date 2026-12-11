@@ -146,6 +146,10 @@ python run_baseline.py       # about 2-3 minutes
 
 ### Latest result
 
-RESULT_PLACEHOLDER
+Dec 11, 2026, `granite4.1:3b`, after switching to Group 4's prompt:
+
+- SQL produced for **32/32** questions
+- **29** ran, **3** crashed (q029, q030, q031)
+- Some queries that ran are still wrong. For example, q032 asks for box-office revenue, which the database doesn't have; the model summed ratings instead.
 
 "Ran" doesn't mean "correct": a query can run and still return the wrong answer. Accuracy is measured in #16.
